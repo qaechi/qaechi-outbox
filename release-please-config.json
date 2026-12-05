@@ -6,7 +6,6 @@
       "package-name": "qaechi-outbox",
       "include-v-in-tag": true,
       "changelog-path": "CHANGELOG.md",
-      "release-as": "1.0.0",
       "extra-files": [
         "qaechi/outbox/__init__.py"
       ]
