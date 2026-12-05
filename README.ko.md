@@ -23,7 +23,7 @@ with psycopg.connect(dsn) as conn:        # 트랜잭션 하나, 블록이 끝�
 ```
 
 ```text
-업무 트랜잭션 ──INSERT──▶ qaechi_outbox ──Debezium──▶ qaechi.parse.jobs ──▶ qaechi-parser worker
+업무 트랜잭션 ──INSERT──▶ qaechi_outbox ──CDC relay─▶ qaechi.parse.jobs ──▶ qaechi-parser worker
                                                                                   │
 결과 구독자 ◀─────────────────────────── qaechi.parse.results ◀───────────────────┘
 ```
@@ -88,11 +88,11 @@ if owns(event.job_id, "qo-contracts-"):
 
 ## 운영
 
-- **테이블**: `ddl("postgresql")` 또는 `ddl("mysql")`을 마이그레이션에 넣으십시오. 열 이름은 Debezium
-  outbox EventRouter의 기본값입니다. `aggregatetype`은 토픽, `aggregateid`(`documentId`)는 Kafka 키,
+- **테이블**: `ddl("postgresql")` 또는 `ddl("mysql")`을 마이그레이션에 넣으십시오. 열 이름은 CDC relay가
+  읽는 일반적인 outbox 형식을 따릅니다. `aggregatetype`은 토픽, `aggregateid`(`documentId`)는 Kafka 키,
   `payload`는 `JobMessage`, `traceparent`는 헤더가 됩니다.
-- **릴레이**: 이 테이블에 Debezium outbox EventRouter를 붙입니다. qaechi-stack의 `enterprise` profile이
-  설정을 제공합니다.
+- **릴레이**: 이 테이블에 CDC relay를 붙여 행을 Kafka로 보냅니다. 고객사 환경에 맞춘 구성과 운영은
+  [엔터프라이즈 구축](https://qaechi.github.io/ko/enterprise/)에서 함께 진행합니다.
 - **정리**: `purge()`를 자동 커밋 연결로 주기 실행(cron, Celery beat)하면 배치마다 따로 커밋되어 잠금이
   길어지지 않습니다. 릴레이는 행이 정리되기 훨씬 전에 읽습니다.
 

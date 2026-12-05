@@ -23,7 +23,7 @@ with psycopg.connect(dsn) as conn:        # one transaction, committed at the en
 ```
 
 ```text
-your transaction ──INSERT──▶ qaechi_outbox ──Debezium──▶ qaechi.parse.jobs ──▶ qaechi-parser worker
+your transaction ──INSERT──▶ qaechi_outbox ──CDC relay─▶ qaechi.parse.jobs ──▶ qaechi-parser worker
                                                                                      │
 your result consumer ◀───────────────────── qaechi.parse.results ◀───────────────────┘
 ```
@@ -88,11 +88,11 @@ if owns(event.job_id, "qo-contracts-"):
 
 ## Operations
 
-- **Table**: put `ddl("postgresql")` or `ddl("mysql")` in your migration. The columns are those
-  Debezium's outbox EventRouter reads by default: `aggregatetype` is the topic, `aggregateid` (the
+- **Table**: put `ddl("postgresql")` or `ddl("mysql")` in your migration. The columns follow the common
+  outbox layout that CDC relays read: `aggregatetype` is the topic, `aggregateid` (the
   `documentId`) the Kafka key, `payload` the `JobMessage`, `traceparent` a header.
-- **Relay**: Debezium with the outbox EventRouter on this table. The qaechi-stack `enterprise`
-  profile sets it up.
+- **Relay**: a CDC relay on this table carries the rows to Kafka. Setting it up and running it in
+  your environment is part of an [enterprise build](https://qaechi.github.io/enterprise/).
 - **Purge**: run `purge()` on a schedule (cron, Celery beat) with an autocommit connection, so each
   batch commits on its own. The relay reads a row long before it is purged.
 
