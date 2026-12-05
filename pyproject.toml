@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qaechi-outbox"
-version = "0.0.0"
+version = "1.0.0"
 description = "Transactional outbox for qaechi: request parse jobs in your own PostgreSQL or MySQL transaction."
 readme = "README.md"
 license = "Apache-2.0"
