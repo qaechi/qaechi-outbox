@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Every Python version against real databases: the oldest supported MySQL and the PostgreSQL
+  # the qaechi stack runs. psycopg 3, PyMySQL and SQLAlchemy 2 each write to both.
+  test:
+    name: test (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    services:
+      postgres:
+        image: postgres:19.0-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s
+          --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: mysql
+          MYSQL_DATABASE: qaechi
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pmysql" --health-interval 3s
+          --health-timeout 3s --health-retries 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      # Not editable: qaechi.* is a namespace shared with qaechi-contracts.
+      - run: python -m pip install --upgrade pip && pip install ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Test (none may be skipped)
+        env:
+          QAECHI_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          QAECHI_TEST_MYSQL_URL: mysql://root:mysql@127.0.0.1:3306/qaechi
+        run: |
+          set -o pipefail
+          pytest -rs | tee /tmp/test.txt
+          ! grep -q "skipped" /tmp/test.txt
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install build twine && python -m build
+      - run: twine check --strict dist/*
+      - name: Namespace guard and bundled DDL
+        run: |
+          python - <<'EOF'
+          import glob, sys, zipfile
+          for whl in glob.glob("dist/*.whl"):
+              names = zipfile.ZipFile(whl).namelist()
+              if "qaechi/__init__.py" in names:
+                  sys.exit(f"{whl}: qaechi/__init__.py must not be shipped (namespace package)")
+              for sql in ("qaechi/outbox/sql/postgresql.sql", "qaechi/outbox/sql/mysql.sql"):
+                  if sql not in names:
+                      sys.exit(f"{whl}: {sql} missing from the wheel")
+          print("namespace OK, DDL bundled")
+          EOF
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/

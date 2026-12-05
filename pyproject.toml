@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qaechi-outbox"
+version = "0.0.0"
+description = "Transactional outbox for qaechi: request parse jobs in your own PostgreSQL or MySQL transaction."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Taeyong Kang" }]
+requires-python = ">=3.11"
+keywords = ["qaechi", "outbox", "transactional-outbox", "debezium", "cdc", "kafka"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+]
+# Your database driver is yours: psycopg 3, PyMySQL or SQLAlchemy 2, none of them required here.
+dependencies = [
+  "qaechi-contracts>=1.1,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<10",
+  "jsonschema>=4.26,<5",
+  "ruff==0.16.*",
+  "psycopg[binary]>=3.2,<4",
+  "PyMySQL>=1.1,<2",
+  "SQLAlchemy>=2,<3",
+  "opentelemetry-sdk>=1.30,<2",
+]
+
+[project.urls]
+Homepage = "https://qaechi.github.io/"
+Source = "https://github.com/qaechi/qaechi-outbox"
+Documentation = "https://qaechi.github.io/modules/"
+Issues = "https://github.com/qaechi/qaechi-outbox/issues"
+Changelog = "https://github.com/qaechi/qaechi-outbox/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+include = ["qaechi*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+"qaechi.outbox" = ["sql/*.sql", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
