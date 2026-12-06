@@ -39,8 +39,11 @@ so a Python and a Java service can share one table and one relay.
 | PyMySQL `Connection` | MySQL 8.4 and later |
 | SQLAlchemy 2 `Connection` or `Session` (psycopg, PyMySQL and other `%s` drivers) | PostgreSQL, MySQL |
 
-The only dependency is `qaechi-contracts`; your driver is yours. A connection in autocommit mode
-raises `NoTransactionError`: the point of an outbox is that the request commits with your data.
+The only dependency is `qaechi-contracts`; your driver is yours. Call it inside a transaction: a
+connection with autocommit off, or with psycopg 3 an `autocommit=True` connection inside
+`with conn.transaction():` (the request commits or rolls back with the block). An autocommit
+connection outside a transaction raises `NoTransactionError`: the point of an outbox is that the
+request commits with your data.
 
 ```python
 with Session(engine) as session, session.begin():
