@@ -39,7 +39,9 @@ with psycopg.connect(dsn) as conn:        # 트랜잭션 하나, 블록이 끝�
 | PyMySQL `Connection` | MySQL 8.4 이상 |
 | SQLAlchemy 2 `Connection` 또는 `Session` (psycopg, PyMySQL 등 `%s` 형식 드라이버) | PostgreSQL, MySQL |
 
-의존성은 `qaechi-contracts` 하나이며, 드라이버는 사용하시는 것을 그대로 씁니다. 자동 커밋 모드의 연결은
+의존성은 `qaechi-contracts` 하나이며, 드라이버는 사용하시는 것을 그대로 씁니다. 트랜잭션 안에서 호출하십시오.
+자동 커밋을 끈 연결을 쓰거나, psycopg 3이라면 `autocommit=True` 연결에서 `with conn.transaction():` 블록
+안에서 호출하면 됩니다(요청은 블록과 함께 커밋되거나 롤백됩니다). 트랜잭션 밖의 자동 커밋 연결은
 `NoTransactionError`를 냅니다. outbox는 요청이 업무 데이터와 함께 커밋되어야 의미가 있기 때문입니다.
 
 ```python

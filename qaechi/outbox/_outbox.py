@@ -263,4 +263,13 @@ def _autocommit(dbapi_conn: Any) -> bool:
     getter = getattr(dbapi_conn, "get_autocommit", None)  # PyMySQL, mysqlclient
     if callable(getter):
         return bool(getter())
-    return bool(getattr(dbapi_conn, "autocommit", False))  # psycopg 2 and 3
+    if not getattr(dbapi_conn, "autocommit", False):  # psycopg 2 and 3
+        return False
+    if _is(dbapi_conn, "psycopg", "Connection"):
+        # psycopg 3 runs `with conn.transaction():` on an autocommit connection: the block
+        # is open (or failed) when the server reports a transaction, not idle.
+        from psycopg.pq import TransactionStatus
+
+        status = dbapi_conn.info.transaction_status
+        return status not in (TransactionStatus.INTRANS, TransactionStatus.INERROR)
+    return True

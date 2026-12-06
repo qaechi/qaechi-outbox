@@ -210,6 +210,40 @@ def test_autocommit_is_refused(db, table):
     assert _rows(db, table) == []
 
 
+def _psycopg_autocommit(db):
+    if not isinstance(db, Postgres):
+        pytest.skip("psycopg 3 transaction() blocks only")
+    return db.autocommit_connection()
+
+
+def test_psycopg_transaction_block_commits_with_it(db, table):
+    conn = _psycopg_autocommit(db)
+    try:
+        with conn.transaction():
+            job_id = outbox.add_parse_request(conn, _request(), table=table)
+            with conn.transaction():  # a savepoint inside the block works too
+                outbox.add_parse_request(conn, _request("inv-2"), table=table)
+            assert db.query(f"SELECT count(*) FROM {table}")[0][0] == 0
+    finally:
+        db.close(conn)
+    rows = _rows(db, table)
+    assert sorted(r[2] for r in rows) == ["inv-2", "inv-2026-0042"]
+    assert job_id in {r[4]["jobId"] for r in rows}
+
+
+def test_psycopg_transaction_block_rolls_back_with_it(db, table):
+    conn = _psycopg_autocommit(db)
+    try:
+        with pytest.raises(RuntimeError), conn.transaction():
+            outbox.add_parse_request(conn, _request(), table=table)
+            raise RuntimeError("your own write failed")
+        with pytest.raises(outbox.NoTransactionError):  # the block is over: autocommit again
+            outbox.add_parse_request(conn, _request(), table=table)
+    finally:
+        db.close(conn)
+    assert _rows(db, table) == []
+
+
 def test_dict_request_and_own_message(db, table):
     conn = db.connect()
     try:
