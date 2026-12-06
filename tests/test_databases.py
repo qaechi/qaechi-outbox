@@ -137,13 +137,27 @@ def _sa_url(url: str, scheme: str) -> str:
     return scheme + url[url.index("://"):]
 
 
+def _psycopg_backends():
+    # psycopg 3 transaction() blocks: PostgreSQL through psycopg only, so no other backend is
+    # parametrized just to be skipped (CI fails on any skip).
+    if PG_URL:
+        pg = Postgres(PG_URL)
+        return [pytest.param(lambda: pg, id="postgresql-psycopg")]
+    return [pytest.param(None, id="postgresql",
+                         marks=pytest.mark.skip(reason="QAECHI_TEST_POSTGRES_URL not set"))]
+
+
 @pytest.fixture(params=_backends())
 def db(request):
     return request.param()
 
 
-@pytest.fixture
-def table(db):
+@pytest.fixture(params=_psycopg_backends())
+def pg(request):
+    return request.param()
+
+
+def _new_table(db):
     name = f"outbox_{uuid.uuid4().hex[:10]}"
     conn = db.autocommit_connection()
     try:
@@ -151,8 +165,21 @@ def table(db):
         outbox.create_table(conn, table=name)  # IF NOT EXISTS: a second run changes nothing
     finally:
         db.close(conn)
+    return name
+
+
+@pytest.fixture
+def table(db):
+    name = _new_table(db)
     yield name
     db.query(f"DROP TABLE {name}")
+
+
+@pytest.fixture
+def pg_table(pg):
+    name = _new_table(pg)
+    yield name
+    pg.query(f"DROP TABLE {name}")
 
 
 def _request(document_id: str = "inv-2026-0042") -> JobRequest:
@@ -210,38 +237,32 @@ def test_autocommit_is_refused(db, table):
     assert _rows(db, table) == []
 
 
-def _psycopg_autocommit(db):
-    if not isinstance(db, Postgres):
-        pytest.skip("psycopg 3 transaction() blocks only")
-    return db.autocommit_connection()
-
-
-def test_psycopg_transaction_block_commits_with_it(db, table):
-    conn = _psycopg_autocommit(db)
+def test_psycopg_transaction_block_commits_with_it(pg, pg_table):
+    conn = pg.autocommit_connection()
     try:
         with conn.transaction():
-            job_id = outbox.add_parse_request(conn, _request(), table=table)
+            job_id = outbox.add_parse_request(conn, _request(), table=pg_table)
             with conn.transaction():  # a savepoint inside the block works too
-                outbox.add_parse_request(conn, _request("inv-2"), table=table)
-            assert db.query(f"SELECT count(*) FROM {table}")[0][0] == 0
+                outbox.add_parse_request(conn, _request("inv-2"), table=pg_table)
+            assert pg.query(f"SELECT count(*) FROM {pg_table}")[0][0] == 0
     finally:
-        db.close(conn)
-    rows = _rows(db, table)
+        pg.close(conn)
+    rows = _rows(pg, pg_table)
     assert sorted(r[2] for r in rows) == ["inv-2", "inv-2026-0042"]
     assert job_id in {r[4]["jobId"] for r in rows}
 
 
-def test_psycopg_transaction_block_rolls_back_with_it(db, table):
-    conn = _psycopg_autocommit(db)
+def test_psycopg_transaction_block_rolls_back_with_it(pg, pg_table):
+    conn = pg.autocommit_connection()
     try:
         with pytest.raises(RuntimeError), conn.transaction():
-            outbox.add_parse_request(conn, _request(), table=table)
+            outbox.add_parse_request(conn, _request(), table=pg_table)
             raise RuntimeError("your own write failed")
         with pytest.raises(outbox.NoTransactionError):  # the block is over: autocommit again
-            outbox.add_parse_request(conn, _request(), table=table)
+            outbox.add_parse_request(conn, _request(), table=pg_table)
     finally:
-        db.close(conn)
-    assert _rows(db, table) == []
+        pg.close(conn)
+    assert _rows(pg, pg_table) == []
 
 
 def test_dict_request_and_own_message(db, table):
